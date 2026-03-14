@@ -42,9 +42,13 @@ def delete_credentials() -> None:
 
 
 def validate_api_key(api_key: str) -> bool:
-    """Проверяет API-ключ, выполняя тестовый запрос."""
+    """Проверяет API-ключ или OAuth-токен, выполняя тестовый запрос."""
     try:
-        client = anthropic.Anthropic(api_key=api_key)
+        # OAuth tokens (sk-ant-si-...) use Bearer auth
+        if api_key.startswith("sk-ant-si-"):
+            client = anthropic.Anthropic(auth_token=api_key)
+        else:
+            client = anthropic.Anthropic(api_key=api_key)
         client.messages.create(
             model="claude-haiku-4-5-20251001",
             max_tokens=10,

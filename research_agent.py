@@ -19,11 +19,18 @@ def _load_env() -> dict:
     """Загружает сохранённые учётные данные, если ANTHROPIC_API_KEY не задан."""
     if os.environ.get("ANTHROPIC_API_KEY"):
         return {}
+    # Stored credentials take priority (regular API key)
     if _CREDENTIALS_FILE.exists():
         with open(_CREDENTIALS_FILE) as f:
             creds = json.load(f)
         if api_key := creds.get("api_key"):
             return {"ANTHROPIC_API_KEY": api_key}
+    # Fallback: session ingress token via OAuth Bearer auth (Claude Code remote sessions)
+    token_file = os.environ.get("CLAUDE_SESSION_INGRESS_TOKEN_FILE")
+    if token_file and Path(token_file).exists():
+        token = Path(token_file).read_text().strip()
+        if token:
+            return {"ANTHROPIC_AUTH_TOKEN": token}
     return {}
 
 
@@ -47,13 +54,6 @@ async def run_research(topic: str) -> None:
     print("=" * 60)
 
     env = _load_env()
-    if not env and not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("CLAUDECODE"):
-        print(
-            "Ошибка: для работы вне Claude Code необходима авторизация.\n"
-            "Запустите: python claude_login.py",
-            file=sys.stderr,
-        )
-        sys.exit(1)
 
     session_id = None
 
