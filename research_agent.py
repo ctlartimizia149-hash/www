@@ -5,9 +5,26 @@
 поиск информации, анализ источников, подготовка сводных отчётов.
 """
 
+import json
+import os
 import anyio
 import sys
+from pathlib import Path
 from claude_agent_sdk import query, ClaudeAgentOptions, ResultMessage, SystemMessage
+
+_CREDENTIALS_FILE = Path.home() / ".claude" / "api_credentials.json"
+
+
+def _load_env() -> dict:
+    """Загружает сохранённые учётные данные, если ANTHROPIC_API_KEY не задан."""
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        return {}
+    if _CREDENTIALS_FILE.exists():
+        with open(_CREDENTIALS_FILE) as f:
+            creds = json.load(f)
+        if api_key := creds.get("api_key"):
+            return {"ANTHROPIC_API_KEY": api_key}
+    return {}
 
 
 SYSTEM_PROMPT = """Ты — специалист-исследователь. Твоя задача — проводить глубокие
@@ -29,6 +46,15 @@ async def run_research(topic: str) -> None:
     print(f"\n Исследование темы: {topic}\n")
     print("=" * 60)
 
+    env = _load_env()
+    if not env and not os.environ.get("ANTHROPIC_API_KEY") and not os.environ.get("CLAUDECODE"):
+        print(
+            "Ошибка: для работы вне Claude Code необходима авторизация.\n"
+            "Запустите: python claude_login.py",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
     session_id = None
 
     async for message in query(
@@ -38,6 +64,7 @@ async def run_research(topic: str) -> None:
             system_prompt=SYSTEM_PROMPT,
             model="claude-opus-4-6",
             max_turns=20,
+            env=env,
         ),
     ):
         if isinstance(message, SystemMessage) and message.subtype == "init":
